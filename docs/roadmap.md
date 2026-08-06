@@ -23,7 +23,11 @@ A task is done only when all of the following hold:
 - [ ] No leftover `console.log`
 - [ ] FSD import rules respected (no boundary violations)
 - [ ] `docs/roadmap.md` updated in the same commit
-- [ ] PR merged via Squash and Merge
+- [ ] `docs/roadmap.md` updated in the same commit
+
+Squash merge is not on the list. It is the only strategy the repository allows, so it
+is a repository setting rather than a condition the author can satisfy or verify.
+
 ---
  
 ## Phase 0 — Foundation
