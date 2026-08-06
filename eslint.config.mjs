@@ -1,10 +1,19 @@
+// eslint.config.mjs
 import js from '@eslint/js';
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
 import eslintConfigPrettier from 'eslint-config-prettier/flat';
+import boundaries from 'eslint-plugin-boundaries';
+import { strict as boundariesStrict } from 'eslint-plugin-boundaries/config';
 import perfectionist from 'eslint-plugin-perfectionist';
 import { defineConfig, globalIgnores } from 'eslint/config';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import tseslint from 'typescript-eslint';
+
+// Element patterns resolve against this path, and `lint` does not always run
+// from the repository root.
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)));
 
 const eslintConfig = defineConfig([
   globalIgnores([
@@ -119,7 +128,12 @@ const eslintConfig = defineConfig([
             { groupName: 'entities', elementNamePattern: '^@/entities/.+' },
             { groupName: 'features', elementNamePattern: '^@/features/.+' },
             { groupName: 'widgets', elementNamePattern: '^@/widgets/.+' },
-            { groupName: 'bootstrap', elementNamePattern: '^@/bootstrap/.+' },
+            // `bootstrap/` is a single element, so the canonical import is the
+            // bare `@/bootstrap` — the subpath must be optional.
+            {
+              groupName: 'bootstrap',
+              elementNamePattern: '^@/bootstrap(?:/.+)?$',
+            },
           ],
         },
       ],
@@ -132,6 +146,125 @@ const eslintConfig = defineConfig([
     name: 'greenfield/config-files',
     files: ['**/*.{js,mjs,cjs}'],
     extends: [tseslint.configs.disableTypeChecked],
+  },
+
+  {
+    name: 'greenfield/fsd-boundaries',
+    files: ['src/**/*.{ts,tsx}'],
+    plugins: { boundaries },
+    settings: {
+      ...boundariesStrict.settings,
+      'boundaries/root-path': projectRoot,
+
+      // Element patterns match folders. `partialMatch: false` anchors them at
+      // the root, so a future `src/features/x/widgets/` can never be mistaken
+      // for the widgets layer.
+      'boundaries/elements': [
+        { type: 'app', pattern: 'src/app', partialMatch: false },
+        { type: 'bootstrap', pattern: 'src/bootstrap', partialMatch: false },
+        {
+          type: 'widget',
+          pattern: 'src/widgets/*',
+          partialMatch: false,
+          capture: ['slice'],
+        },
+        {
+          type: 'feature',
+          pattern: 'src/features/*',
+          partialMatch: false,
+          capture: ['slice'],
+        },
+        {
+          type: 'entity',
+          pattern: 'src/entities/*',
+          partialMatch: false,
+          capture: ['slice'],
+        },
+        // Segments, not slices: one element, and deep imports stay legal.
+        { type: 'shared', pattern: 'src/shared', partialMatch: false },
+      ],
+
+      // `proxy.ts` is a single file outside the layer hierarchy, and element
+      // patterns describe folders — so it is classified as a file category
+      // instead (architecture.md §2.4).
+      'boundaries/files': [{ pattern: 'src/proxy.ts', category: 'proxy' }],
+
+      'import/resolver': { typescript: { alwaysTryTypes: true } },
+    },
+    rules: {
+      ...boundariesStrict.rules,
+
+      // Siblings and deep imports need no policy: nothing allows them, and the
+      // default denies. Intra-slice imports are skipped by `checkInternals`,
+      // external packages by `checkAllOrigins` — both false by default.
+      'boundaries/dependencies': [
+        'error',
+        {
+          default: 'disallow',
+          policies: [
+            {
+              from: { element: { type: 'app' } },
+              allow: {
+                to: [
+                  {
+                    element: {
+                      type: ['bootstrap', 'widget', 'feature', 'entity'],
+                      fileInternalPath: 'index.ts',
+                    },
+                  },
+                  { element: { type: 'shared' } },
+                ],
+              },
+            },
+            {
+              from: { element: { type: 'bootstrap' } },
+              allow: {
+                to: [
+                  {
+                    element: {
+                      type: ['widget', 'feature', 'entity'],
+                      fileInternalPath: 'index.ts',
+                    },
+                  },
+                  { element: { type: 'shared' } },
+                ],
+              },
+            },
+            {
+              from: { element: { type: 'widget' } },
+              allow: {
+                to: [
+                  {
+                    element: {
+                      type: ['feature', 'entity'],
+                      fileInternalPath: 'index.ts',
+                    },
+                  },
+                  { element: { type: 'shared' } },
+                ],
+              },
+            },
+            {
+              from: { element: { type: 'feature' } },
+              allow: {
+                to: [
+                  { element: { type: 'entity', fileInternalPath: 'index.ts' } },
+                  { element: { type: 'shared' } },
+                ],
+              },
+            },
+            {
+              from: { element: { type: 'entity' } },
+              allow: { to: { element: { type: 'shared' } } },
+            },
+            {
+              from: { file: { categories: 'proxy' } },
+              allow: { to: { element: { type: 'shared' } } },
+            },
+          ],
+        },
+      ],
+    },
   },
 
   // Last: switches off every rule that would fight Prettier.
