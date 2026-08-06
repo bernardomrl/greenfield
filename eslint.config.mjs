@@ -1,11 +1,12 @@
-import { defineConfig, globalIgnores } from 'eslint/config';
+import js from '@eslint/js';
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
+import eslintConfigPrettier from 'eslint-config-prettier/flat';
+import perfectionist from 'eslint-plugin-perfectionist';
+import { defineConfig, globalIgnores } from 'eslint/config';
+import tseslint from 'typescript-eslint';
 
 const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
-  // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
     '.next/**',
@@ -13,6 +14,128 @@ const eslintConfig = defineConfig([
     'build/**',
     'next-env.d.ts',
   ]),
+
+  // Core ESLint rules. Must come before the TypeScript configs below, which
+  // switch off the core rules that have a type-aware replacement.
+  { name: 'greenfield/js-recommended', ...js.configs.recommended },
+
+  ...nextVitals,
+  ...nextTs,
+
+  {
+    name: 'greenfield/typescript-type-checked',
+    files: ['**/*.{ts,tsx}'],
+    extends: [tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        // Resolves each file's TSConfig through TypeScript's own project
+        // service, the same API the editor uses.
+        projectService: true,
+      },
+    },
+  },
+
+  {
+    name: 'greenfield/project-rules',
+    files: ['**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'error',
+
+      // Separate statements, not inline: `verbatimModuleSyntax` preserves an
+      // emptied `import {} from "..."` as a side-effect import, and separate
+      // type imports make that state unreachable.
+      '@typescript-eslint/consistent-type-imports': [
+        'error',
+        { prefer: 'type-imports', fixStyle: 'separate-type-imports' },
+      ],
+
+      // Unused-code detection lives here rather than in tsconfig (D-28).
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        {
+          args: 'after-used',
+          argsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
+          ignoreRestSiblings: true,
+          varsIgnorePattern: '^_',
+        },
+      ],
+
+      // Server Actions are legitimately passed to `<form action>`, which React
+      // types as returning void.
+      '@typescript-eslint/no-misused-promises': [
+        'error',
+        { checksVoidReturn: { attributes: false } },
+      ],
+    },
+  },
+
+  {
+    name: 'greenfield/import-order',
+    plugins: { perfectionist },
+    rules: {
+      // The group order mirrors the FSD layer hierarchy bottom-up, so the
+      // import block of any file reads as a map of the layers it depends on.
+      // Legality is enforced by eslint-plugin-boundaries; this rule only makes
+      // a violation visible before the linter reports it.
+      'perfectionist/sort-imports': [
+        'error',
+        {
+          environment: 'bun',
+          newlinesBetween: 1,
+          order: 'asc',
+          type: 'natural',
+
+          // Only the single alias defined in D-26. The rule's own default also
+          // treats `~/` and `#` as internal, which this project does not use.
+          internalPattern: ['^@/.+'],
+
+          // A separate type import ties with its value counterpart on path;
+          // this keeps the type import directly above it.
+          fallbackSort: { type: 'type-import-first', order: 'asc' },
+
+          // `ts-equals-import` is absent from this list on purpose:
+          // `erasableSyntaxOnly` (D-25) makes `import =` unavailable.
+          groups: [
+            'type-import',
+            ['value-builtin', 'value-external'],
+            'shared',
+            'entities',
+            'features',
+            'widgets',
+            'bootstrap',
+            'value-internal',
+            ['type-parent', 'type-sibling', 'type-index'],
+            ['value-parent', 'value-sibling', 'value-index'],
+            'style',
+            'side-effect',
+            'unknown',
+          ],
+
+          // Custom groups outrank predefined ones, so a layer import lands here
+          // whether it is a type or a value import.
+          customGroups: [
+            { groupName: 'shared', elementNamePattern: '^@/shared/.+' },
+            { groupName: 'entities', elementNamePattern: '^@/entities/.+' },
+            { groupName: 'features', elementNamePattern: '^@/features/.+' },
+            { groupName: 'widgets', elementNamePattern: '^@/widgets/.+' },
+            { groupName: 'bootstrap', elementNamePattern: '^@/bootstrap/.+' },
+          ],
+        },
+      ],
+    },
+  },
+
+  {
+    // Root-level configuration files are not part of the TSConfig, so the
+    // type-aware rules have no program to run against.
+    name: 'greenfield/config-files',
+    files: ['**/*.{js,mjs,cjs}'],
+    extends: [tseslint.configs.disableTypeChecked],
+  },
+
+  // Last: switches off every rule that would fight Prettier.
+  eslintConfigPrettier,
 ]);
 
 export default eslintConfig;
