@@ -51,8 +51,11 @@ Top to bottom. **A module may only import from layers strictly below it.**
 4. **Public API only.** Never import an internal segment of another slice.
    `import { x } from "@/features/auth-otp"` ✅ ·
    `import { x } from "@/features/auth-otp/model/schema"` ❌
-5. Rules 1–4 are enforced by `eslint-plugin-boundaries`. A boundary violation is a
-   build failure, not a warning.
+   `shared/` is exempt: it holds segments, not slices, so `@/shared/ui/button` and
+   `@/shared/api/supabase` are the intended import form, not a violation.
+5. Rules 1–4 are enforced by `eslint-plugin-boundaries` at severity `error`. Since
+   Next.js 16 `next build` no longer lints, a boundary violation fails the `lint` job,
+   never the build.
 
 Imports resolve through a single alias, `@/*` → `./src/*`. There is no per-layer alias
 and no `baseUrl`: the layer must stay visible in the import path, and a bare specifier
