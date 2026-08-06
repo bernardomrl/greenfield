@@ -298,7 +298,15 @@ Importing `server-env.ts` from a client component is a hard error. Never read
  
 ## 14. TypeScript rules
  
-- `strict: true`. `any` is forbidden — use `unknown` plus a type guard, or generics.
+- `strict: true`, extended by five flags: `noUncheckedIndexedAccess`,
+  `verbatimModuleSyntax`, `erasableSyntaxOnly`, `noFallthroughCasesInSwitch` and
+  `noImplicitOverride`. The consequences below are normative, not stylistic.
+- `any` is forbidden — use `unknown` plus a type guard, or generics.
+- Indexed access yields `T | undefined`. Narrow it; do not silence it with `!`.
+- Type-only imports and exports carry the `type` modifier. This matters most in a
+  slice's `index.ts`: `export type { Profile }` for types, plain `export` for values.
+- `enum`, runtime `namespace`, parameter properties and `import =` are unavailable.
+  Domain unions derive from Zod schemas (`z.infer`), never from a TypeScript `enum`.
 - `satisfies` for configuration objects, to keep inference while enforcing shape.
 - Prefer `type` for unions and derived shapes, `interface` for extensible object
   contracts.
