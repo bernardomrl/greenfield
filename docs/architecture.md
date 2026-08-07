@@ -293,6 +293,11 @@ Two fail-fast Zod-validated modules:
 | `browser-env.ts` | Only `NEXT_PUBLIC_*` values                            |
 | `server-env.ts`  | Server secrets. Must start with `import "server-only"` |
 
+Both modules live in `src/shared/config/` and are imported as
+`@/shared/config/browser-env` and `@/shared/config/server-env`. `shared/` holds
+segments rather than slices, so §2.2 rule 4 does not apply and there is no barrel
+to route through.
+
 Importing `server-env.ts` from a client component is a hard error. Never read
 `process.env` directly anywhere else in the codebase.
 
